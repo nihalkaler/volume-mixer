@@ -175,6 +175,7 @@ class MixerWindow(QWidget):
 
         if self._content is not None:
             self._root.removeWidget(self._content)
+            self._content.hide()  # deleteLater waits for the event loop; don't let it paint meanwhile
             self._content.deleteLater()
         self._app_icons.clear()
 
