@@ -345,18 +345,61 @@ def test_device_dial_starts_on_the_default_output(window):
     assert backend.devices["spk"].volume == 30
 
 
-def test_device_dropdown_picks_which_device(window, store):
-    w, backend = window
-    dials = _dials(w)
-    combo = dials.device_col.combo
-    index = combo.findData("hp")
+def _pick(combo, data):
+    index = combo.findData(data)
     combo.setCurrentIndex(index)
     combo.activated.emit(index)
-    assert store.config.dial_device == "hp"
+
+
+def test_device_dropdown_moves_the_sound_there(window, store):
+    w, backend = window
+    dials = _dials(w)
+    _pick(dials.device_col.combo, "hp")
+    # Picking headphones makes them the Windows default, so sound plays there...
+    assert backend.devices["hp"].is_default and not backend.devices["spk"].is_default
+    assert backend.apps["spotify"].devices == ["Headphones (WH-1000XM5)"]
+    # ...and the dial turns them, and keeps following the default output.
+    assert store.config.dial_device == "default"
     assert dials.device_col.knob.value() == backend.devices["hp"].volume
     dials.device_col.knob.setValue(15)
     assert backend.devices["hp"].volume == 15
-    assert backend.devices["spk"].volume == 64  # the master is untouched
+    assert backend.devices["spk"].volume == 64
+    assert dials.device_col.combo.currentData() == "hp"
+
+
+def test_picking_a_microphone_makes_it_the_default_microphone(window, store):
+    w, backend = window
+    dials = _dials(w)
+    _pick(dials.device_col.combo, "usbmic")
+    assert backend.devices["usbmic"].is_default and not backend.devices["mic"].is_default
+    assert backend.devices["spk"].is_default  # the speakers are left alone
+    assert store.config.dial_device == "default-input"
+    assert dials.target_device().id == "usbmic"
+    backend.set_default_device("mic")  # changed in Windows: the dial follows
+    w.refresh()
+    assert dials.target_device().id == "mic"
+
+
+def test_failed_device_switch_shows_the_real_device(window):
+    w, backend = window
+    dials = _dials(w)
+
+    def refuse(_device_id):
+        raise OSError("Windows said no")
+
+    backend.set_default_device = refuse
+    _pick(dials.device_col.combo, "hp")
+    w.refresh()
+    assert dials.device_col.combo.currentData() == "spk"  # not pretending it worked
+    assert dials.target_device().id == "spk"
+
+
+def test_device_id_from_old_settings_still_works(window, store):
+    w, backend = window
+    store.config.dial_device = "hp"
+    dials = _dials(w)
+    assert dials.target_device().id == "hp"
+    assert backend.devices["spk"].is_default  # loading settings never switches devices
 
 
 def test_device_dropdown_lists_microphones_too(window):

@@ -35,6 +35,7 @@ from .theme import px
 from .widgets import ARROW_STEP, LevelMeter, WheelSteps, caps_label, icon_button, meter_height, step_button
 
 DEFAULT_DEVICE = "default"  # the dial follows the Windows default output
+DEFAULT_INPUT = "default-input"  # the dial follows the Windows default microphone
 SWEEP = 270.0  # degrees from 0% to 100%
 START = 225.0  # angle of 0% (bottom-left), counter-clockwise from 3 o'clock
 DRAG_PER_PIXEL = 0.5  # dragging from the centre: volume points per pixel
@@ -446,7 +447,8 @@ class DialsView(QWidget):
     deviceMute = Signal(str, bool)
     appVolume = Signal(str, int)
     appMute = Signal(str, bool)
-    deviceChosen = Signal(str)  # DEFAULT_DEVICE or a device id
+    deviceChosen = Signal(str)  # DEFAULT_DEVICE, DEFAULT_INPUT (or, from old settings, a device id)
+    switchTo = Signal(str)  # make this device the Windows default
     appChosen = Signal(str)  # an app key
     expandRequested = Signal()
 
@@ -457,6 +459,7 @@ class DialsView(QWidget):
         self.devices: dict[str, DeviceInfo] = {}
         self.apps: dict[str, AppInfo] = {}
         self.default_output: str | None = None
+        self.default_input: str | None = None
         self.shown_app: str | None = None
 
         self.device_col = DialColumn("Device")
@@ -487,7 +490,10 @@ class DialsView(QWidget):
 
     # ---- what each dial points at -------------------------------------------
     def target_device(self) -> DeviceInfo | None:
-        if self.device_choice != DEFAULT_DEVICE and self.device_choice in self.devices:
+        if self.device_choice == DEFAULT_INPUT and self.default_input:
+            return self.devices.get(self.default_input)
+        if self.device_choice not in (DEFAULT_DEVICE, DEFAULT_INPUT) and self.device_choice in self.devices:
+            # A device id saved by an older version: keep turning that one.
             return self.devices[self.device_choice]
         return self.devices.get(self.default_output) if self.default_output else None
 
@@ -506,25 +512,28 @@ class DialsView(QWidget):
         self.default_output = next((d.id for d in devices if d.flow == OUTPUT and d.is_default), None)
         self.apps = {a.key: a for a in apps}
 
-        # Device dropdown: Default first, then outputs, then microphones.
+        self.default_input = next((d.id for d in devices if d.flow == INPUT and d.is_default), None)
+
+        # Device dropdown: speakers and headphones, then microphones. Picking
+        # one makes it the Windows default, so sound really moves there.
         size = px(13)
         items: list[tuple[str, str, QIcon | None]] = []
-        default_name = self.devices[self.default_output].name if self.default_output else "no output"
-        items.append((DEFAULT_DEVICE, f"Default output (now {default_name})", icons.speaker(size, 2, False)))
-        # Closed, it just shows the device the dial is turning.
-        self.device_col.combo.display_text = {DEFAULT_DEVICE: default_name}
         outputs = sorted((d for d in devices if d.flow == OUTPUT), key=lambda d: d.name.lower())
         inputs = sorted((d for d in devices if d.flow == INPUT), key=lambda d: d.name.lower())
         for d in outputs:
             items.append((d.id, d.name, icons.speaker(size, 2, False)))
-        if inputs:
+        if outputs and inputs:
             items.append(("--", "", None))
         for d in inputs:
             items.append((d.id, d.name, icons.microphone(size, False)))
-        shown_device = self.device_choice if self.device_choice in self.devices else DEFAULT_DEVICE
-        self.device_col.combo.set_items(items, shown_device)
-
         target = self.target_device()
+        if items:
+            self.device_col.combo.setEnabled(True)
+            self.device_col.combo.set_items(items, target.id if target else "")
+        else:
+            self.device_col.combo.set_items([("", "No audio devices", None)], "")
+            self.device_col.combo.setEnabled(False)
+
         if target is None:
             self.device_col.show_state(0, False, False, enabled=False)
         else:
@@ -552,11 +561,16 @@ class DialsView(QWidget):
 
     # ---- user actions -----------------------------------------------------------
     def _on_device_picked(self, index: int) -> None:
-        choice = self.device_col.combo.itemData(index)
-        if not choice:
+        device = self.devices.get(self.device_col.combo.itemData(index))
+        if device is None:
             return
-        self.device_choice = choice
-        self.deviceChosen.emit(choice)
+        # The dial follows the Windows default from now on, and picking a
+        # device makes it the default. (If Windows refuses, the next refresh
+        # shows the device that's really in use.)
+        self.device_choice = DEFAULT_INPUT if device.flow == INPUT else DEFAULT_DEVICE
+        self.deviceChosen.emit(self.device_choice)
+        if not device.is_default:
+            self.switchTo.emit(device.id)
         target = self.target_device()
         if target:
             self.device_col.knob.set_value_quietly(target.volume)

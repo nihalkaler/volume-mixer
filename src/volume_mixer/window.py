@@ -190,6 +190,7 @@ class MixerWindow(QWidget):
             self.dials.appVolume.connect(self._set_app_volume)
             self.dials.appMute.connect(self._set_app_mute)
             self.dials.deviceChosen.connect(self._remember_dial_device)
+            self.dials.switchTo.connect(self._make_default)
             self.dials.appChosen.connect(self._remember_dial_app)
             self.dials.expandRequested.connect(lambda: self.set_mode("default"))
             lay.addWidget(self.dials)

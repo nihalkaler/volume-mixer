@@ -150,7 +150,7 @@ class Config:
         lines += [
             "",
             "# What the two dials control in dials mode.",
-            f"dial_device = {q(self.dial_device)}   # \"default\" follows the Windows default output",
+            f"dial_device = {q(self.dial_device)}   # \"default\" (speakers) or \"default-input\" (microphone)",
         ]
         if self.dial_app:
             lines.append(f"dial_app = {q(self.dial_app)}")
