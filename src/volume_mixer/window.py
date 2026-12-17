@@ -590,7 +590,11 @@ class MixerWindow(QWidget):
         m.addAction("Bring the widget forward", self.bring_forward)
         m.addSeparator()
 
-        def choices(title, options, current, setter):
+        def choices(title, options, current, setter, show_current=False):
+            if show_current:
+                # Like the clock's "Size (50)": the choice in use, in the title.
+                name = dict(options).get(current, str(current))
+                title = f"{title} ({name[:1].lower() + name[1:]})"
             sub = m.addMenu(title)
             group = QActionGroup(sub)
             for value, label in options:
@@ -601,9 +605,10 @@ class MixerWindow(QWidget):
                 act.triggered.connect(lambda _=False, v=value: setter(v))
 
         dials = cfg.mode == "dials"
-        choices("Mode", [(mode, MODE_NAMES[mode]) for mode in MODES], cfg.mode, self.set_mode)
+        choices("Mode", [(mode, MODE_NAMES[mode]) for mode in MODES], cfg.mode, self.set_mode, show_current=True)
         # Each mode has its own sizes, and remembers its own choice.
-        choices("Size", theme.DIAL_SIZES if dials else theme.SIZES, cfg.dial_size if dials else cfg.size, self.set_size)
+        sizes = theme.DIAL_SIZES if dials else theme.SIZES
+        choices("Size", sizes, cfg.dial_size if dials else cfg.size, self.set_size, show_current=True)
         compact = m.addAction("Master volume only")
         compact.setCheckable(True)
         compact.setChecked(cfg.compact)

@@ -233,7 +233,7 @@ def test_placement_setting_saved(window, store):
 def test_menu_has_the_clock_style_options(window):
     w, _ = window
     w._fill_menu()
-    labels = [a.text() for a in w.menu.actions() if a.text()]
+    labels = [a.text().split(" (")[0] for a in w.menu.actions() if a.text()]
     for expected in ("Master volume only", "Size", "Theme", "Placement", "Lock position",
                      "Start with Windows", "Edit settings file…", "Exit"):
         assert expected in labels
@@ -287,7 +287,7 @@ def _dials(w):
 
 def _submenu(w, title):
     w._fill_menu()
-    return next(a.menu() for a in w.menu.actions() if a.text() == title)
+    return next(a.menu() for a in w.menu.actions() if a.text().split(" (")[0] == title)
 
 
 def test_switching_between_default_and_dials_modes(window, store):
@@ -304,7 +304,7 @@ def test_switching_between_default_and_dials_modes(window, store):
 def test_mode_menu(window):
     w, _ = window
     mode = _submenu(w, "Mode")
-    assert [a.text() for a in mode.actions()] == ["Default (full mixer)", "Dials"]
+    assert [a.text() for a in mode.actions()] == ["Full mixer", "Dials"]
     assert mode.actions()[0].isChecked()
     mode.actions()[1].trigger()
     assert w.dials is not None
@@ -790,3 +790,18 @@ def test_first_run_tip_points_to_the_menu(window):
     w.tray = FakeTray()
     assert w.show_first_run_tip() is True
     assert "Right-click" in shown[0][1] and "this icon" in shown[0][1]
+
+
+def test_menu_titles_show_the_current_mode_and_size(window, store):
+    w, _ = window
+    w._fill_menu()
+    titles = [a.text() for a in w.menu.actions() if a.menu()]
+    assert "Mode (full mixer)" in titles and "Size (normal)" in titles
+    _dials(w)
+    w.set_size(35)
+    w._fill_menu()
+    titles = [a.text() for a in w.menu.actions() if a.menu()]
+    assert "Mode (dials)" in titles and "Size (extra small)" in titles
+    store.config.dial_size = 57  # a size typed into the settings file
+    w._fill_menu()
+    assert "Size (57)" in [a.text() for a in w.menu.actions() if a.menu()]

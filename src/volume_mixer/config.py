@@ -22,7 +22,7 @@ LAYER_NAMES = {
 }
 TABS = ("devices", "apps")
 MODES = ("default", "dials")
-MODE_NAMES = {"default": "Default (full mixer)", "dials": "Dials"}
+MODE_NAMES = {"default": "Full mixer", "dials": "Dials"}
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
