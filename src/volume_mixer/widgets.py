@@ -99,10 +99,10 @@ class ElidedLabel(QLabel):
         self.setMinimumWidth(10)
         self.set_full_text(text)
 
-    def set_full_text(self, text: str) -> None:
+    def set_full_text(self, text: str, tooltip: str | None = None) -> None:
+        self.setToolTip(tooltip or text)
         if text != self._full:
             self._full = text
-            self.setToolTip(text)
             self._elide()
 
     def full_text(self) -> str:
@@ -457,6 +457,11 @@ class VolumeRow(QFrame):
     def set_icon(self, icon: QIcon) -> None:
         self.mute_btn.set_base_icon(icon)
 
+    def show_volume(self, volume: int) -> None:
+        """A volume set from elsewhere in the widget (the master slider)."""
+        self.slider.set_value_quietly(volume)
+        self._show_volume(self.slider.value(), self._muted)
+
     def set_state(
         self,
         title: str,
@@ -465,7 +470,7 @@ class VolumeRow(QFrame):
         subtitle: str = "",
         is_default: bool = False,
     ) -> None:
-        self.title.set_full_text(title)
+        self.title.set_full_text(title, f"{title} ({subtitle})" if subtitle and self._can_default else None)
         if subtitle:
             self.subtitle.set_full_text(subtitle)
             self.subtitle.show()
@@ -572,7 +577,9 @@ class MasterCard(QWidget):
         if self.slider.isEnabled():
             self.slider.setValue(self.slider.value() + amount)
 
-    def set_device(self, name: str | None, volume: int = 0, muted: bool = False) -> None:
+    def set_device(self, name: str | None, volume: int = 0, muted: bool = False, full_name: str = "") -> None:
+        """Show the default output. ``name`` is its short name ("Speakers"),
+        ``full_name`` the whole Windows name, shown on hover."""
         has_device = name is not None
         self.slider.setEnabled(has_device)
         self.mute_btn.setEnabled(has_device)
@@ -583,9 +590,14 @@ class MasterCard(QWidget):
             self.percent.setText("–")
             self.meter.set_level(0)
             return
-        self.device.set_full_text(name)
+        self.device.set_full_text(name, full_name or name)
         self.slider.set_value_quietly(volume)
         self._show_volume(self.slider.value(), muted)
+
+    def show_volume(self, volume: int) -> None:
+        """A volume set from elsewhere in the widget (the device's own row)."""
+        self.slider.set_value_quietly(volume)
+        self._show_volume(self.slider.value(), self._muted)
 
     def set_collapsed(self, collapsed: bool) -> None:
         self.collapse_btn.blockSignals(True)

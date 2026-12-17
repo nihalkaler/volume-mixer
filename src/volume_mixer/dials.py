@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import icons, theme
-from .models import INPUT, OUTPUT, AppInfo, DeviceInfo
+from .models import INPUT, OUTPUT, AppInfo, DeviceInfo, short_device_names
 from .theme import px
 from .widgets import ARROW_STEP, LevelMeter, WheelSteps, caps_label, icon_button, step_button
 
@@ -361,7 +361,7 @@ class ThemedCombo(QComboBox):
         field = self.style().subControlRect(QStyle.CC_ComboBox, opt, QStyle.SC_ComboBoxEditField, self)
         room = field.width() - (self.iconSize().width() + px(4) if not opt.currentIcon.isNull() else 0)
         full = self.display_text.get(self.currentData(), opt.currentText)
-        self.setToolTip(full)
+        self.setToolTip(opt.currentText)  # the full Windows name
         opt.currentText = self.fontMetrics().elidedText(full, Qt.ElideRight, max(10, room))
         painter.drawComplexControl(QStyle.CC_ComboBox, opt)
         painter.drawControl(QStyle.CE_ComboBoxLabel, opt)
@@ -528,6 +528,9 @@ class DialsView(QWidget):
         for d in inputs:
             items.append((d.id, d.name, icons.microphone(size, False)))
         target = self.target_device()
+        # Closed, the box shows the short name ("Speakers"); open, the list
+        # has the full Windows names.
+        self.device_col.combo.display_text = {key: short for key, (short, _) in short_device_names(devices).items()}
         if items:
             self.device_col.combo.setEnabled(True)
             self.device_col.combo.set_items(items, target.id if target else "")

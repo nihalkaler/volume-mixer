@@ -6,6 +6,7 @@ snapshots, which keeps the window code testable on any OS.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -95,3 +96,25 @@ def pretty_exe_name(exe_name: str) -> str:
     if stem.islower():
         stem = stem[:1].upper() + stem[1:]
     return stem
+
+
+_NAME_AND_DETAIL = re.compile(r"^(.*?)\s*\((.*)\)\s*$")
+
+
+def short_device_names(devices: list[DeviceInfo]) -> dict[str, tuple[str, str]]:
+    """Split Windows device names into the name people use and the detail in
+    brackets: "Speakers (Realtek(R) Audio)" becomes ("Speakers", "Realtek(R)
+    Audio"). If two devices would then look the same, they keep their full
+    names."""
+    split: dict[str, tuple[str, str]] = {}
+    for d in devices:
+        match = _NAME_AND_DETAIL.match(d.name)
+        split[d.id] = (match.group(1), match.group(2)) if match and match.group(1) else (d.name, "")
+    seen: dict[str, int] = {}
+    for short, _ in split.values():
+        seen[short.lower()] = seen.get(short.lower(), 0) + 1
+    by_id = {d.id: d for d in devices}
+    return {
+        key: (short, detail) if seen[short.lower()] == 1 else (by_id[key].name, "")
+        for key, (short, detail) in split.items()
+    }

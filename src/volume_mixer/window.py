@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
 from . import APP_NAME, __version__, desktop, icons, theme
 from .config import LAYER_NAMES, LAYERS, MODE_NAMES, MODES, Config, ConfigStore
 from .dials import DialsView
-from .models import INPUT, OUTPUT, AppInfo, AudioBackend, DeviceInfo
+from .models import INPUT, OUTPUT, AppInfo, AudioBackend, DeviceInfo, short_device_names
 from .theme import px
 from .widgets import LevelMeter, ListPanel, MasterCard, SegmentButton, VolumeRow, note_list_scrolled
 
@@ -842,7 +842,8 @@ class MixerWindow(QWidget):
             self._fit()
             return
         if master:
-            self.master.set_device(master.name, master.volume, master.muted)
+            short = short_device_names(devices or [master]).get(master.id, (master.name, ""))[0]
+            self.master.set_device(short, master.volume, master.muted, full_name=master.name)
         else:
             self.master.set_device(None)
         self._sync_devices(devices)
@@ -873,6 +874,7 @@ class MixerWindow(QWidget):
     def _sync_devices(self, devices: list[DeviceInfo]) -> None:
         panel = self.devices_panel
         items: list[object] = []
+        names = short_device_names(devices)
         for flow, title in ((OUTPUT, "Speakers and headphones"), (INPUT, "Microphones")):
             group = [d for d in devices if d.flow == flow]
             if not group:
@@ -887,7 +889,8 @@ class MixerWindow(QWidget):
                     row.muteToggled.connect(self._set_device_mute)
                     row.makeDefault.connect(self._make_default)
                     panel.rows[d.id] = row
-                row.set_state(d.name, d.volume, d.muted, is_default=d.is_default)
+                short, detail = names[d.id]
+                row.set_state(short, d.volume, d.muted, subtitle=detail, is_default=d.is_default)
                 items.append(row)
         panel.arrange(items)
 
@@ -984,7 +987,7 @@ class MixerWindow(QWidget):
             self._guard("set master volume", self.backend.set_device_volume, self._master_id, value)
             row = self.devices_panel.rows.get(self._master_id)
             if row:
-                row.set_state(row.title.full_text(), value, row._muted, is_default=True)
+                row.show_volume(value)
 
     def _set_master_mute(self, muted: bool) -> None:
         if self._master_id:
@@ -994,7 +997,7 @@ class MixerWindow(QWidget):
     def _set_device_volume(self, device_id: str, value: int) -> None:
         self._guard("set device volume", self.backend.set_device_volume, device_id, value)
         if device_id == self._master_id and self.dials is None:
-            self.master.set_device(self.master.device.full_text(), value, self.master._muted)
+            self.master.show_volume(value)
 
     def _set_device_mute(self, device_id: str, muted: bool) -> None:
         self._guard("mute device", self.backend.set_device_mute, device_id, muted)

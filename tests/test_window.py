@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from volume_mixer import theme  # noqa: E402
 from volume_mixer.config import ConfigStore  # noqa: E402
 from volume_mixer.demo_audio import SYSTEM_SOUNDS_KEY, DemoAudioBackend  # noqa: E402
-from volume_mixer.models import AppInfo, clamp_percent, pretty_exe_name  # noqa: E402
+from volume_mixer.models import AppInfo, DeviceInfo, clamp_percent, pretty_exe_name, short_device_names  # noqa: E402
 from volume_mixer.window import TAB_APPS, TAB_DEVICES, MixerWindow  # noqa: E402
 
 
@@ -54,7 +54,8 @@ def _mouse(w, kind, pos: QPoint, button=Qt.LeftButton):
 # ---- master volume -------------------------------------------------------
 def test_master_shows_default_output(window):
     w, backend = window
-    assert w.master.device.full_text() == "Speakers (Realtek(R) Audio)"
+    assert w.master.device.full_text() == "Speakers"
+    assert w.master.device.toolTip() == "Speakers (Realtek(R) Audio)"
     assert w.master.slider.value() == backend.devices["spk"].volume
 
 
@@ -103,7 +104,7 @@ def test_set_default_device_moves_master(window):
     w, backend = window
     w.devices_panel.rows["hp"].default_btn.click()
     assert backend.devices["hp"].is_default and not backend.devices["spk"].is_default
-    assert w.master.device.full_text() == "Headphones (WH-1000XM5)"
+    assert w.master.device.full_text() == "Headphones"
     w.master.slider.setValue(9)
     assert backend.devices["hp"].volume == 9
 
@@ -166,9 +167,13 @@ def test_long_names_are_trimmed_not_widened(window):
     w, _ = window
     w.show_widget()
     QApplication.processEvents()
+    width = w.width()
     row = w.devices_panel.rows["hdmi"]
+    row.set_state("LG ULTRAGEAR 27GP850 Gaming Monitor With A Long Name", 50, False, subtitle="NVIDIA")
+    QApplication.processEvents()
     assert row.title.full_text().startswith("LG ULTRAGEAR")
     assert row.title.text().endswith("…")
+    assert w.width() == width
 
 
 # ---- widget behaviour --------------------------------------------------------------
@@ -805,3 +810,39 @@ def test_menu_titles_show_the_current_mode_and_size(window, store):
     store.config.dial_size = 57  # a size typed into the settings file
     w._fill_menu()
     assert "Size (57)" in [a.text() for a in w.menu.actions() if a.menu()]
+
+
+def test_short_device_names():
+    def dev(key, name):
+        return DeviceInfo(key, name, "output", 50, False)
+
+    names = short_device_names([
+        dev("a", "Speakers (Realtek(R) Audio)"),
+        dev("b", "Headphones (WH-1000XM5)"),
+        dev("c", "Digital Output"),
+        dev("d", "Speakers (USB Audio)"),
+        dev("e", "Microphone (Blue Yeti)"),
+        dev("f", "Microphone Array (Realtek(R) Audio)"),
+    ])
+    assert names["b"] == ("Headphones", "WH-1000XM5")
+    assert names["c"] == ("Digital Output", "")
+    # Two "Speakers": they keep their full names so you can tell them apart.
+    assert names["a"] == ("Speakers (Realtek(R) Audio)", "")
+    assert names["d"] == ("Speakers (USB Audio)", "")
+    assert names["e"] == ("Microphone", "Blue Yeti")
+    assert names["f"] == ("Microphone Array", "Realtek(R) Audio")
+
+
+def test_device_rows_show_the_short_name_and_the_detail_under_it(window):
+    w, _ = window
+    row = w.devices_panel.rows["hp"]
+    assert row.title.full_text() == "Headphones"
+    assert row.subtitle.full_text() == "WH-1000XM5" and not row.subtitle.isHidden()
+    assert row.title.toolTip() == "Headphones (WH-1000XM5)"
+
+
+def test_dials_dropdown_shows_the_short_name(window):
+    w, _ = window
+    combo = _dials(w).device_col.combo
+    assert combo.display_text["spk"] == "Speakers"
+    assert combo.currentText() == "Speakers (Realtek(R) Audio)"  # the list keeps full names
