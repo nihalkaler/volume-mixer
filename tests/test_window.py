@@ -898,3 +898,15 @@ def test_changing_mode_on_screen_keeps_the_widget_full_size(window):
     assert w.height() == full
     w.set_theme("light")
     assert w.height() == full
+
+
+def test_apps_only_say_where_they_play_when_it_is_not_the_default(window):
+    w, backend = window
+    spotify = w.apps_panel.rows["spotify"]
+    assert spotify.subtitle.isHidden()  # plays on the default output, like the master
+    backend.apps["spotify"].devices = ["Headphones (WH-1000XM5)"]
+    w.refresh()
+    assert not spotify.subtitle.isHidden() and spotify.subtitle.full_text() == "Headphones"
+    backend.apps["chrome"].devices = ["Speakers (Realtek(R) Audio)", "Headphones (WH-1000XM5)"]
+    w.refresh()
+    assert w.apps_panel.rows["chrome"].subtitle.full_text() == "Speakers, Headphones"

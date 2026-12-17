@@ -105,6 +105,8 @@ class MixerWindow(QWidget):
         self._quitting = False
         self._master_id: str | None = None
         self._master_volume: int | None = None
+        self._master_name: str | None = None
+        self._short_names: dict[str, str] = {}  # full device name -> short name
         self._icon_provider = QFileIconProvider()
         self._app_icons: dict[str, QIcon] = {}
         self._drag_offset: QPoint | None = None
@@ -833,6 +835,7 @@ class MixerWindow(QWidget):
             except Exception:
                 log.exception("Could not read the default output")
         self._master_id = master.id if master else None
+        self._master_name = master.name if master else None
         if self.dials is not None:
             try:
                 apps = self.backend.list_apps()
@@ -877,6 +880,7 @@ class MixerWindow(QWidget):
         panel = self.devices_panel
         items: list[object] = []
         names = short_device_names(devices)
+        self._short_names = {d.name: names[d.id][0] for d in devices}
         for flow, title in ((OUTPUT, "Speakers and headphones"), (INPUT, "Microphones")):
             group = [d for d in devices if d.flow == flow]
             if not group:
@@ -899,7 +903,6 @@ class MixerWindow(QWidget):
     def _sync_apps(self, apps: list[AppInfo]) -> None:
         panel = self.apps_panel
         items: list[object] = []
-        many_outputs = sum(1 for r in self.devices_panel.rows.values() if not r.is_input) > 1
         for a in apps:
             row = panel.rows.get(a.key)
             if row is None:
@@ -907,8 +910,10 @@ class MixerWindow(QWidget):
                 row.volumeChanged.connect(self._set_app_volume)
                 row.muteToggled.connect(self._set_app_mute)
                 panel.rows[a.key] = row
-            # Only say which device an app plays on when there's a choice.
-            subtitle = "  ·  ".join(a.devices) if len(a.devices) > 1 or many_outputs else ""
+            # Only say where an app plays when it isn't simply the default
+            # output: the master volume already says what that is.
+            elsewhere = len(a.devices) > 1 or (a.devices and a.devices[0] != self._master_name)
+            subtitle = ", ".join(self._short_names.get(n, n) for n in a.devices) if elsewhere else ""
             row.set_state(a.name, a.volume, a.muted, subtitle=subtitle)
             items.append(row)
         panel.arrange(items)
