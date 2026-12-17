@@ -110,25 +110,35 @@ def chevron(size: int, up: bool) -> QIcon:
 
 
 def step_arrow(size: int, up: bool) -> QIcon:
-    """A solid up or down arrow on a small tile: the dials' step buttons."""
+    """Minus or plus: the buttons that turn a volume down or up 1%."""
     pm, p = _canvas(size)
     s = size / 24.0
-    _tile(p, 24 * s)
-    path = QPainterPath()
+    p.setPen(_pen(theme.P.text, 2.0 * s))
+    p.drawLine(QPointF(7 * s, 12 * s), QPointF(17 * s, 12 * s))
     if up:
-        path.moveTo(12 * s, 7 * s)
-        path.lineTo(18 * s, 15.5 * s)
-        path.lineTo(6 * s, 15.5 * s)
-    else:
-        path.moveTo(12 * s, 17 * s)
-        path.lineTo(18 * s, 8.5 * s)
-        path.lineTo(6 * s, 8.5 * s)
-    path.closeSubpath()
-    p.setPen(_pen(theme.P.text, 1.2 * s))
-    p.setBrush(theme.P.text)
-    p.drawPath(path)
+        p.drawLine(QPointF(12 * s, 7 * s), QPointF(12 * s, 17 * s))
     p.end()
     return QIcon(pm)
+
+
+def paint_mute_badge(p: QPainter, x: float, y: float, d: float, muted: bool) -> None:
+    """A small round badge with a speaker on it, in the corner of a row's icon.
+    Red with a cross when muted; shown on hover too, to say a click mutes."""
+    p.save()
+    p.setRenderHint(QPainter.Antialiasing)
+    ring = QColor(theme.P.panel)
+    ring.setAlpha(255)
+    p.setPen(QPen(ring, d * 0.14))
+    p.setBrush(theme.P.danger if muted else theme.P.strong)
+    p.drawEllipse(QRectF(x, y, d, d))
+    ink = QColor("#FFFFFF") if muted else ring
+    g = d * 0.74
+    glyph = speaker(round(g), 0 if muted else 1, False, ink)
+    glyph.paint(p, round(x + (d - g) / 2), round(y + (d - g) / 2), round(g), round(g))
+    if muted:  # a slash across the speaker
+        p.setPen(_pen(ink, d * 0.1))
+        p.drawLine(QPointF(x + d * 0.28, y + d * 0.28), QPointF(x + d * 0.72, y + d * 0.72))
+    p.restore()
 
 
 def knob(size: int) -> QIcon:

@@ -31,7 +31,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QMenu,
     QMessageBox,
-    QPushButton,
     QScrollArea,
     QStackedWidget,
     QSystemTrayIcon,
@@ -44,7 +43,7 @@ from .config import LAYER_NAMES, LAYERS, MODE_NAMES, MODES, Config, ConfigStore
 from .dials import DialsView
 from .models import INPUT, OUTPUT, AppInfo, AudioBackend, DeviceInfo
 from .theme import px
-from .widgets import LevelMeter, ListPanel, MasterCard, VolumeRow, note_list_scrolled
+from .widgets import LevelMeter, ListPanel, MasterCard, SegmentButton, VolumeRow, note_list_scrolled
 
 log = logging.getLogger(__name__)
 
@@ -168,9 +167,9 @@ class MixerWindow(QWidget):
         use_dials = self.cfg.mode == "dials"
         theme.use(self._palette(), theme.scale_for(self.cfg.dial_size if use_dials else self.cfg.size))
         self.margin = px(14)  # room for the soft shadow round the panel
-        pad = px(14)
+        pad = px(16)
         bottom = px(13) if theme.P.console else px(10)  # clear of the screws
-        self._root.setContentsMargins(self.margin + pad, self.margin + px(12), self.margin + pad, self.margin + bottom)
+        self._root.setContentsMargins(self.margin + pad, self.margin + px(14), self.margin + pad, self.margin + bottom)
 
         if self._content is not None:
             self._root.removeWidget(self._content)
@@ -210,14 +209,14 @@ class MixerWindow(QWidget):
 
         self.lists = QWidget()
         lists_lay = QVBoxLayout(self.lists)
-        lists_lay.setContentsMargins(0, px(12), 0, 0)
+        lists_lay.setContentsMargins(0, px(14), 0, 0)
         lists_lay.setSpacing(px(6))
 
         seg = QFrame()
         seg.setObjectName("Segmented")
         seg_lay = QHBoxLayout(seg)
-        seg_lay.setContentsMargins(px(2), px(2), px(2), px(2))
-        seg_lay.setSpacing(px(2))
+        seg_lay.setContentsMargins(px(3), px(3), px(3), px(3))
+        seg_lay.setSpacing(px(3))
         self.tab_buttons = QButtonGroup(content)
         self.devices_tab_btn = self._segment("Devices")
         self.apps_tab_btn = self._segment("Apps")
@@ -264,13 +263,8 @@ class MixerWindow(QWidget):
             for meter in self._content.findChildren(LevelMeter):
                 meter.hide()
 
-    def _segment(self, text: str) -> QPushButton:
-        btn = QPushButton(text)
-        btn.setObjectName("Segment")
-        btn.setCheckable(True)
-        btn.setCursor(Qt.PointingHandCursor)
-        btn.setFocusPolicy(Qt.NoFocus)
-        return btn
+    def _segment(self, text: str) -> SegmentButton:
+        return SegmentButton(text)
 
     # ------------------------------------------------------------------
     # size and position
@@ -364,7 +358,7 @@ class MixerWindow(QWidget):
         if p.hud:
             return _chamfered(r, px(16), px(5))
         path = QPainterPath()
-        radius = px(6) if p.console else px(16)
+        radius = theme.radius("panel")
         path.addRoundedRect(r, radius, radius)
         return path
 
@@ -842,8 +836,8 @@ class MixerWindow(QWidget):
             apps = []
         self._sync_apps(apps)
 
-        self.devices_tab_btn.setText(f"Devices  ·  {len(devices)}")
-        self.apps_tab_btn.setText(f"Apps  ·  {len(apps)}")
+        self.devices_tab_btn.setText(f"Devices {len(devices)}")
+        self.apps_tab_btn.setText(f"Apps {len(apps)}")
         self._update_tray_tooltip(master)
         self._fit()
 
@@ -861,7 +855,7 @@ class MixerWindow(QWidget):
     def _sync_devices(self, devices: list[DeviceInfo]) -> None:
         panel = self.devices_panel
         items: list[object] = []
-        for flow, title in ((OUTPUT, "Output"), (INPUT, "Input")):
+        for flow, title in ((OUTPUT, "Speakers and headphones"), (INPUT, "Microphones")):
             group = [d for d in devices if d.flow == flow]
             if not group:
                 continue

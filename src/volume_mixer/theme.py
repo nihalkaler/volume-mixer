@@ -73,7 +73,7 @@ class Palette:
 PALETTES: dict[str, Palette] = {
     "dark": Palette(
         name="dark",
-        panel=rgba(17, 19, 25),
+        panel=rgba(32, 32, 34),
         panel2=None,
         border=rgba(255, 255, 255, 0.10),
         border2=None,
@@ -90,7 +90,7 @@ PALETTES: dict[str, Palette] = {
     ),
     "light": Palette(
         name="light",
-        panel=rgba(250, 250, 252),
+        panel=rgba(243, 243, 245),
         panel2=None,
         border=rgba(0, 0, 0, 0.08),
         border2=None,
@@ -187,124 +187,95 @@ def css(c: QColor) -> str:
     return f"rgba({c.red()}, {c.green()}, {c.blue()}, {c.alpha()})"
 
 
+def radius(kind: str = "control") -> int:
+    """Corner radius: Windows 11 rounding, or nearly square for the HUD and
+    sound board themes."""
+    sharp = P.hud or P.console
+    return {
+        "panel": px(6) if P.console else px(12),
+        "control": px(2) if sharp else px(6),
+        "row": px(2) if sharp else px(8),
+    }[kind]
+
+
+def printed() -> bool:
+    """The HUD and sound board themes keep their condensed, printed-legend
+    labels in capitals; Dark and Light use plain sentence-case text."""
+    return P.hud or P.console
+
+
 def stylesheet() -> str:
     p = P
     hud_font = ", ".join(f'"{f}"' for f in HUD_FONTS)
-    printed = p.hud or p.console  # condensed, printed-legend look
-    number_font = f"font-family: {hud_font};" if printed else ""
-    caps_weight = 700 if printed else 600
-    sharp = p.hud or p.console  # small corner radii
+    number_font = f"font-family: {hud_font};" if printed() else ""
+    label_weight = 700 if printed() else 600
+    ctl, row = radius("control"), radius("row")
+    solid_panel = css(QColor(p.panel.red(), p.panel.green(), p.panel.blue()))
     sheet = f"""
 QWidget {{ color: {css(p.text)}; font-size: {px(13)}px; background: transparent; }}
 QToolTip {{
-    background: {css(p.panel)}; color: {css(p.strong)}; border: 1px solid {css(p.border)};
-    padding: {px(4)}px {px(6)}px;
+    background: {solid_panel}; color: {css(p.strong)}; border: 1px solid {css(p.border)};
+    padding: {px(4)}px {px(7)}px; border-radius: {ctl}px;
 }}
 
 QLabel#Eyebrow, QLabel#Section {{
-    color: {css(p.muted)}; font-size: {px(10.5)}px; font-weight: {caps_weight};
+    color: {css(p.muted)}; font-size: {px(10.5 if printed() else 12)}px; font-weight: {label_weight};
 }}
-QLabel#Section {{ padding: {px(8)}px {px(10)}px {px(1)}px {px(10)}px; }}
-QLabel#MasterDevice {{ color: {css(p.strong)}; font-size: {px(14)}px; font-weight: 600; }}
+QLabel#Section {{ padding: {px(10)}px {px(8)}px {px(2)}px {px(8)}px; }}
+QLabel#MasterDevice {{ color: {css(p.strong)}; font-size: {px(15)}px; font-weight: 600; }}
 QLabel#MasterPercent {{
-    color: {css(p.strong)}; font-size: {px(28)}px; font-weight: {500 if p.hud else 300}; {number_font}
+    color: {css(p.strong)}; font-size: {px(24)}px; font-weight: 600; {number_font}
 }}
-QLabel#RowTitle {{ color: {css(p.strong if not p.hud else p.text)}; font-size: {px(12.5)}px; font-weight: 600; }}
-QLabel#RowSubtitle {{ color: {css(p.muted)}; font-size: {px(10.5)}px; }}
-QLabel#Percent {{ color: {css(p.muted)}; font-size: {px(11.5)}px; {number_font} }}
-QLabel#Empty {{ color: {css(p.muted)}; font-size: {px(12)}px; padding: {px(18)}px {px(10)}px; }}
-QLabel#Badge {{
-    color: {css(QColor(p.panel.red(), p.panel.green(), p.panel.blue()))}; background: {css(p.accent)};
-    border-radius: {px(3) if sharp else px(7)}px; font-size: {px(9)}px; font-weight: 700;
-    padding: {px(1)}px {px(6)}px;
-}}
+QLabel#RowTitle {{ color: {css(p.strong if not p.hud else p.text)}; font-size: {px(13)}px; font-weight: 600; }}
+QLabel#RowSubtitle {{ color: {css(p.muted)}; font-size: {px(11.5)}px; }}
+QLabel#Percent {{ color: {css(p.muted)}; font-size: {px(12)}px; font-weight: 600; {number_font} }}
+QLabel#Empty {{ color: {css(p.muted)}; font-size: {px(12.5)}px; padding: {px(22)}px {px(12)}px; }}
+QLabel#DefaultTag {{ color: {css(p.muted)}; font-size: {px(11.5)}px; font-weight: 600; padding: 0 {px(4)}px; }}
 
-QFrame#Row {{ border-radius: {px(3) if sharp else px(10)}px; }}
+QFrame#Row {{ border-radius: {row}px; }}
 QFrame#Row:hover {{ background: {css(p.hover)}; }}
 QFrame#Rule {{ background: {css(p.separator)}; border: none; }}
 
-QToolButton#IconButton {{ border: none; border-radius: {px(3) if sharp else px(7)}px; padding: {px(3)}px; }}
+QToolButton#IconButton {{ border: none; border-radius: {ctl}px; padding: {px(3)}px; }}
 QToolButton#IconButton:hover {{ background: {css(p.hover)}; }}
+QToolButton#IconButton:pressed {{ background: {css(p.tile)}; }}
 
 QPushButton#Ghost {{
-    color: {css(p.muted)}; border: 1px solid {css(p.separator)};
-    border-radius: {px(3) if sharp else px(7)}px; padding: {px(1)}px {px(7)}px; font-size: {px(10)}px;
+    color: {css(p.muted)}; border: none; border-radius: {ctl}px;
+    padding: 0 {px(8)}px; font-size: {px(11.5)}px; font-weight: 600;
 }}
-QPushButton#Ghost:hover {{ color: {css(p.strong)}; border-color: {css(p.muted)}; }}
+QPushButton#Ghost:hover {{ color: {css(p.strong)}; background: {css(p.tile)}; }}
 
-QPushButton#Segment {{
-    color: {css(p.muted)}; border: none; border-radius: {px(3) if sharp else px(7)}px;
-    padding: {px(5)}px 0; font-weight: 600; font-size: {px(12)}px;
-}}
-QPushButton#Segment:hover {{ color: {css(p.strong)}; }}
-QPushButton#Segment:checked {{ background: {css(p.hover)}; color: {css(p.strong)}; }}
-QFrame#Segmented {{
-    border: 1px solid {css(p.separator)}; border-radius: {px(4) if sharp else px(9)}px;
-}}
+QFrame#Segmented {{ background: {css(p.hover)}; border-radius: {radius("control") + px(2)}px; }}
 
-QSlider {{ min-height: {px(16)}px; }}
-QSlider::groove:horizontal {{ height: {px(4)}px; background: {css(p.track)}; border-radius: {px(2)}px; }}
-QSlider::sub-page:horizontal {{ background: {css(p.accent)}; border-radius: {px(2)}px; }}
+QSlider {{ min-height: {px(20)}px; }}
+QSlider#MasterSlider {{ min-height: {px(24)}px; }}
+QSlider::groove:horizontal {{ height: {px(4)}px; background: transparent; border: none; }}
+QSlider::sub-page:horizontal, QSlider::add-page:horizontal {{ background: transparent; border: none; }}
 QSlider::handle:horizontal {{
-    background: {css(p.strong)}; width: {px(12)}px; height: {px(12)}px;
-    margin: -{px(4)}px 0; border-radius: {px(2) if sharp else px(6)}px;
-}}
-QSlider[muted="true"]::sub-page:horizontal {{ background: {css(p.muted)}; }}
-QSlider[muted="true"]::handle:horizontal {{ background: {css(p.muted)}; }}
-QSlider#MasterSlider {{ min-height: {px(20)}px; }}
-QSlider#MasterSlider::groove:horizontal {{ height: {px(6)}px; border-radius: {px(3)}px; }}
-QSlider#MasterSlider::sub-page:horizontal {{ border-radius: {px(3)}px; }}
-QSlider#MasterSlider::handle:horizontal {{
-    width: {px(16)}px; height: {px(16)}px; margin: -{px(5)}px 0; border-radius: {px(2) if sharp else px(8)}px;
+    background: transparent; border: none; width: {px(16)}px; height: {px(16)}px; margin: -{px(6)}px 0;
 }}
 
 QComboBox {{
     color: {css(p.strong)}; background: {css(p.hover)}; border: 1px solid {css(p.separator)};
-    border-radius: {px(3) if sharp else px(7)}px; padding: {px(3)}px {px(18)}px {px(3)}px {px(7)}px;
-    font-size: {px(11.5)}px; font-weight: 600;
+    border-radius: {ctl}px; padding: {px(5)}px {px(22)}px {px(5)}px {px(8)}px;
+    font-size: {px(12.5)}px; font-weight: 600;
 }}
 QComboBox:hover {{ border-color: {css(p.muted)}; }}
 QComboBox:disabled {{ color: {css(p.muted)}; }}
-QComboBox::drop-down {{ border: none; width: {px(16)}px; }}
+QComboBox::drop-down {{ border: none; width: {px(20)}px; }}
 QComboBox::down-arrow {{ image: none; width: 0; height: 0; }}
 QComboBox QAbstractItemView {{
-    background: {css(QColor(p.panel.red(), p.panel.green(), p.panel.blue()))}; color: {css(p.text)};
-    border: 1px solid {css(p.border)}; outline: 0; padding: {px(2)}px;
+    background: {solid_panel}; color: {css(p.text)};
+    border: 1px solid {css(p.border)}; outline: 0; padding: {px(4)}px;
     selection-background-color: {css(p.hover)}; selection-color: {css(p.strong)};
 }}
 
 QScrollArea {{ border: none; }}
 QScrollBar:vertical {{ background: transparent; width: {px(6)}px; margin: {px(2)}px 0; }}
 QScrollBar::handle:vertical {{ background: {css(p.track)}; border-radius: {px(3)}px; min-height: {px(24)}px; }}
+QScrollBar::handle:vertical:hover {{ background: {css(p.muted)}; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
 """
-    if p.console:
-        sheet += _fader_caps()
     return sheet
-
-
-def _fader_caps() -> str:
-    """Sliders as on a mixing desk: a dark slot and a metal fader cap with a
-    white line across the middle."""
-    cap = (
-        "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8E949A, stop:0.42 #D9DDE1, "
-        "stop:0.44 #FFFFFF, stop:0.56 #FFFFFF, stop:0.58 #C9CED3, stop:1 #6F757B)"
-    )
-    return f"""
-QSlider {{ min-height: {px(20)}px; }}
-QSlider#MasterSlider {{ min-height: {px(26)}px; }}
-QSlider::groove:horizontal {{
-    height: {px(4)}px; background: #0A0B0C; border: 1px solid rgba(255, 255, 255, 20);
-    border-radius: {px(2)}px;
-}}
-QSlider::sub-page:horizontal {{ background: rgba(74, 222, 128, 80); border-radius: {px(2)}px; }}
-QSlider::handle:horizontal {{
-    background: {cap}; border: 1px solid #141517; width: {px(9)}px;
-    margin: -{px(7)}px 0; border-radius: {px(2)}px;
-}}
-QSlider[muted="true"]::sub-page:horizontal {{ background: rgba(255, 255, 255, 20); }}
-QSlider[muted="true"]::handle:horizontal {{ background: {cap}; }}
-QSlider#MasterSlider::groove:horizontal {{ height: {px(5)}px; }}
-QSlider#MasterSlider::handle:horizontal {{ width: {px(12)}px; margin: -{px(10)}px 0; }}
-"""

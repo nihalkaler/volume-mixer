@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 from . import icons, theme
 from .models import INPUT, OUTPUT, AppInfo, DeviceInfo
 from .theme import px
-from .widgets import ARROW_STEP, LevelMeter, WheelSteps, caps_label, icon_button, meter_height, step_button
+from .widgets import ARROW_STEP, LevelMeter, WheelSteps, caps_label, icon_button, step_button
 
 DEFAULT_DEVICE = "default"  # the dial follows the Windows default output
 DEFAULT_INPUT = "default-input"  # the dial follows the Windows default microphone
@@ -69,6 +69,7 @@ class Knob(QWidget):
         self.setToolTip("Click or drag around the dial to set the volume.\nScroll, or hold Shift, for fine steps.")
         self._value = 0
         self._muted = False
+        self.meter: LevelMeter | None = None  # the live level, drawn in the scale
         # While the button is down: ("angle", None, None) follows the mouse
         # round the dial; ("relative", start position, start value) moves by
         # how far the mouse has travelled.
@@ -208,6 +209,13 @@ class Knob(QWidget):
                     painter.drawArc(arc_rect, round(START * 16), round(-SWEEP * fraction * 16))
             painter.setPen(QPen(fill, arc_w, Qt.SolidLine, Qt.FlatCap if p.hud else Qt.RoundCap))
             painter.drawArc(arc_rect, round(START * 16), round(-SWEEP * fraction * 16))
+            # The live level, as a lighter band inside the filled scale.
+            level = self.meter.shown_level() if self.meter is not None else 0.0
+            if level > 0 and not self._muted:
+                glow = QColor(p.strong if p.name != "light" else QColor(255, 255, 255))
+                glow.setAlphaF(0.42)
+                painter.setPen(QPen(glow, arc_w, Qt.SolidLine, Qt.FlatCap if p.hud else Qt.RoundCap))
+                painter.drawArc(arc_rect, round(START * 16), round(-SWEEP * fraction * level * 16))
 
         if self._hover is not None and self._drag is None and self._hover != self._value:
             # A faint dot where a click would set the dial.
@@ -257,7 +265,7 @@ class Knob(QWidget):
         p = theme.P
         # Drop shadow under the knob
         shadow = QRadialGradient(c + QPointF(0, r * 0.12), r * 1.18)
-        shadow.setColorAt(0.80, QColor(0, 0, 0, 70 if p.name != "light" else 30))
+        shadow.setColorAt(0.80, QColor(0, 0, 0, (70 if p.hud or p.console else 40) if p.name != "light" else 18))
         shadow.setColorAt(1.0, QColor(0, 0, 0, 0))
         painter.setPen(Qt.NoPen)
         painter.setBrush(shadow)
@@ -300,14 +308,10 @@ class Knob(QWidget):
             painter.drawPath(path)
             return
 
+        # Dark and Light: a flat disc with a hairline edge, like a Windows 11 control.
         light = p.name == "light"
-        body = QRadialGradient(c - QPointF(r * 0.35, r * 0.45), r * 1.6)
-        top = QColor(p.panel).lighter(108 if light else 190)
-        bottom = QColor(p.panel).darker(112 if light else 110)
-        body.setColorAt(0, top)
-        body.setColorAt(1, bottom)
-        painter.setBrush(body)
-        painter.setPen(QPen(p.border, 1))
+        painter.setBrush(QColor(255, 255, 255) if light else QColor(p.panel).lighter(150))
+        painter.setPen(QPen(QColor(0, 0, 0, 30) if light else QColor(255, 255, 255, 24), 1))
         painter.drawEllipse(c, r, r)
 
 
@@ -385,38 +389,35 @@ class DialColumn(QWidget):
         self.header.addWidget(self.label, 1)
 
         self.combo = ThemedCombo()
-        self.knob = Knob(px(92))
+        self.knob = Knob(px(96))
         self.knob.valueChanged.connect(self.volumeChanged)
         self.down_btn = step_button(up=False)
         self.up_btn = step_button(up=True)
         self.down_btn.clicked.connect(lambda: self.step(-ARROW_STEP))
         self.up_btn.clicked.connect(lambda: self.step(ARROW_STEP))
-        self.mute_btn = icon_button("Mute", px(15))
+        self.mute_btn = icon_button("Mute", px(16))
+        self.mute_btn.setFixedSize(px(28), px(28))
         self.mute_btn.clicked.connect(self.muteClicked)
-        self.meter = LevelMeter(meter_height(2.5))
+        self.meter = LevelMeter(self.knob)  # shown inside the dial's scale
+        self.knob.meter = self.meter
 
+        # Turn down, mute, turn up: one row under the dial.
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
-        bottom.setSpacing(px(4))
+        bottom.setSpacing(px(6))
+        bottom.addStretch(1)
+        bottom.addWidget(self.down_btn)
         bottom.addWidget(self.mute_btn)
-        bottom.addWidget(self.meter, 1, Qt.AlignVCenter)
+        bottom.addWidget(self.up_btn)
+        bottom.addStretch(1)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(px(5))
+        lay.setSpacing(px(6))
         lay.addLayout(self.header)
         lay.addWidget(self.combo)
         lay.addSpacing(px(2))
-        # Down arrow by the 0% end of the scale, up arrow by the 100% end.
-        knob_row = QHBoxLayout()
-        knob_row.setContentsMargins(0, 0, 0, 0)
-        knob_row.setSpacing(0)
-        knob_row.addStretch(1)
-        knob_row.addWidget(self.down_btn, 0, Qt.AlignBottom)
-        knob_row.addWidget(self.knob)
-        knob_row.addWidget(self.up_btn, 0, Qt.AlignBottom)
-        knob_row.addStretch(1)
-        lay.addLayout(knob_row)
+        lay.addWidget(self.knob, 0, Qt.AlignHCenter)
         lay.addLayout(bottom)
 
     def step(self, amount: int) -> None:

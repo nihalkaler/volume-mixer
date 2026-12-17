@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QIcon, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -27,13 +27,22 @@ from .theme import px
 
 
 def caps_label(text: str, name: str) -> QLabel:
-    """Small spaced-out capitals, like the clock's HUD labels."""
-    label = QLabel(text.upper())
+    """A small label: plain sentence case, or spaced-out capitals in the HUD
+    and sound board themes, like the printed legends on a desk."""
+    label = QLabel(text.upper() if theme.printed() else text)
     label.setObjectName(name)
+    if theme.printed():
+        font = label.font()
+        font.setFamilies(theme.HUD_FONTS)
+        font.setLetterSpacing(QFont.AbsoluteSpacing, 1.6 * theme.S)
+        label.setFont(font)
+    return label
+
+
+def tabular(label: QLabel) -> QLabel:
+    """Figures of equal width, so a changing number doesn't jiggle."""
     font = label.font()
-    printed = theme.P.hud or theme.P.console
-    font.setFamilies(theme.HUD_FONTS if printed else theme.UI_FONTS)
-    font.setLetterSpacing(QFont.AbsoluteSpacing, 1.6 * theme.S if printed else 1.1 * theme.S)
+    font.setFeature(QFont.Tag("tnum"), 1)
     label.setFont(font)
     return label
 
@@ -80,11 +89,6 @@ class WheelSteps:
         return notches * (WHEEL_STEP_FINE if fine else WHEEL_STEP)
 
 
-def meter_height(normal: float) -> int:
-    """LED meters on the sound board are a little taller so the lights show."""
-    return px(normal * 1.6) if theme.P.console else px(normal)
-
-
 class ElidedLabel(QLabel):
     """A label that trims long text with "…" instead of widening the widget."""
 
@@ -115,13 +119,19 @@ class ElidedLabel(QLabel):
 
 
 class LevelMeter(QWidget):
-    """A thin bar showing how loud something is right now."""
+    """How loud something is right now.
 
-    def __init__(self, height: int = 3, parent: QWidget | None = None):
-        super().__init__(parent)
+    The level is shown inside the control it belongs to (the slider's track or
+    the dial's scale), so this widget draws nothing itself: it holds the level,
+    smooths it like a VU meter, and asks its host to repaint. Hiding it turns
+    the meter off.
+    """
+
+    def __init__(self, host: QWidget):
+        super().__init__(host)
         self._level = 0.0
-        self.setFixedHeight(height)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self._host = host
+        self.setFixedSize(1, 1)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
 
     def set_level(self, peak: float) -> None:
@@ -132,61 +142,54 @@ class LevelMeter(QWidget):
             new = 0.0
         if abs(new - self._level) > 0.002 or (new == 0.0 and self._level != 0.0):
             self._level = new
-            self.update()
+            self._host.update()
 
     def level(self) -> float:
         return self._level
 
-    def paintEvent(self, _event) -> None:  # noqa: N802
-        if theme.P.console:
-            self._paint_leds()
-            return
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect())
-        radius = 0 if theme.P.hud else r.height() / 2
-        p.setPen(Qt.NoPen)
-        p.setBrush(theme.P.track)
-        p.drawRoundedRect(r, radius, radius)
-        if self._level > 0:
-            fill = QRectF(r.x(), r.y(), max(r.height(), r.width() * self._level), r.height())
-            grad = QLinearGradient(r.topLeft(), r.topRight())
-            grad.setColorAt(0.0, theme.P.accent)
-            grad.setColorAt(0.7, theme.P.accent)
-            grad.setColorAt(1.0, theme.P.hot)
-            p.setBrush(grad)
-            p.drawRoundedRect(fill, radius, radius)
+    def shown_level(self) -> float:
+        return 0.0 if self.isHidden() else self._level
 
-    def _paint_leds(self) -> None:
-        """A row of LEDs like a mixing desk: green, then yellow, then red."""
-        p = QPainter(self)
-        h = self.height()
-        seg = max(2.0, h * 0.75)
-        gap = max(1.0, h * 0.35)
-        count = max(1, int((self.width() + gap) // (seg + gap)))
-        lit = round(self._level * count)
-        for i in range(count):
-            frac = (i + 1) / count
-            color = QColor(theme.LED_GREEN if frac <= 0.7 else theme.LED_YELLOW if frac <= 0.9 else theme.LED_RED)
-            if i >= lit:
-                color.setAlpha(34)
-            p.fillRect(QRectF(i * (seg + gap), 0, seg, h), color)
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        pass
+
+
+def paint_leds(p: QPainter, r: QRectF, level: float) -> None:
+    """A row of LEDs like a mixing desk: green, then yellow, then red."""
+    h = r.height()
+    seg = max(2.0, h * 0.9)
+    gap = max(1.0, h * 0.4)
+    count = max(1, int((r.width() + gap) // (seg + gap)))
+    lit = round(level * count)
+    for i in range(count):
+        frac = (i + 1) / count
+        color = QColor(theme.LED_GREEN if frac <= 0.7 else theme.LED_YELLOW if frac <= 0.9 else theme.LED_RED)
+        if i >= lit:
+            color.setAlpha(30)
+        p.fillRect(QRectF(r.x() + i * (seg + gap), r.y(), seg, h), color)
+
+
+HANDLE = 16  # the slider's handle width, at normal size (matches the stylesheet)
 
 
 class VolumeSlider(QSlider):
-    """0-100 slider. Clicking the track jumps straight to that spot."""
+    """0-100 slider. Clicking the track jumps straight to that spot. The live
+    sound level glows inside the filled part of the track."""
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, big: bool = False):
         super().__init__(Qt.Horizontal, parent)
         self.setRange(0, 100)
         self.setSingleStep(1)
         self.setPageStep(5)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WA_Hover)
         self.setProperty("muted", False)
+        self.big = big
         self.in_list = False  # set for sliders inside a scrolling list
         self._entered = 0.0
         self._wheel = WheelSteps()
+        self.meter = LevelMeter(self)
 
     def enterEvent(self, event) -> None:  # noqa: N802
         self._entered = time.monotonic()
@@ -203,7 +206,7 @@ class VolumeSlider(QSlider):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.LeftButton:
-            handle = px(16)
+            handle = px(HANDLE)
             span = max(1, self.width() - handle)
             value = round((event.position().x() - handle / 2) / span * 100)
             self.setValue(max(0, min(100, value)))
@@ -212,8 +215,7 @@ class VolumeSlider(QSlider):
     def set_muted_look(self, muted: bool) -> None:
         if self.property("muted") != muted:
             self.setProperty("muted", muted)
-            self.style().unpolish(self)
-            self.style().polish(self)
+            self.update()
 
     def set_value_quietly(self, value: int) -> None:
         """Update from the system without echoing the change back to it."""
@@ -222,6 +224,86 @@ class VolumeSlider(QSlider):
         self.blockSignals(True)
         self.setValue(value)
         self.blockSignals(False)
+
+    # ---- drawing -----------------------------------------------------------
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        P = theme.P  # noqa: N806
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        if not self.isEnabled():
+            p.setOpacity(0.4)
+        muted = bool(self.property("muted"))
+        half = px(HANDLE) / 2
+        cy = self.height() / 2
+        track_h = px(6 if self.big else 4) * (1.25 if P.console else 1.0)
+        left, right = half, self.width() - half
+        x = left + (right - left) * self.value() / 100
+        track = QRectF(left - track_h / 2, cy - track_h / 2, right - left + track_h, track_h)
+        rad = 0 if P.hud else track_h / 2
+
+        # Empty track
+        p.setPen(QPen(QColor(255, 255, 255, 22), 1) if P.console else Qt.NoPen)
+        p.setBrush(QColor(8, 9, 10) if P.console else P.track)
+        p.drawRoundedRect(track, rad, rad)
+
+        # Filled part, up to the volume
+        fill = QRectF(track.x(), track.y(), max(track_h, x - track.x()), track_h)
+        level = self.meter.shown_level()
+        if P.console:
+            if not muted:
+                paint_leds(p, fill.adjusted(track_h * 0.25, track_h * 0.25, 0, -track_h * 0.25), level)
+        else:
+            color = QColor(P.muted if muted else P.accent)
+            if muted:
+                color.setAlphaF(0.55)
+            p.setPen(Qt.NoPen)
+            p.setBrush(color)
+            p.drawRoundedRect(fill, rad, rad)
+            # The live level, as a lighter band inside the filled part.
+            if level > 0 and not muted:
+                band = QRectF(fill.x(), fill.y(), max(track_h, fill.width() * level), track_h)
+                glow = QColor(P.strong if P.name != "light" else QColor(255, 255, 255))
+                glow.setAlphaF(0.42)
+                p.setBrush(glow)
+                p.drawRoundedRect(band, rad, rad)
+
+        self._paint_handle(p, QPointF(x, cy), muted)
+
+    def _paint_handle(self, p: QPainter, c: QPointF, muted: bool) -> None:
+        P = theme.P  # noqa: N806
+        hovered = self.underMouse() and self.isEnabled()
+        if P.console:
+            # A metal fader cap with a white line across the middle.
+            w, h = px(10 if self.big else 8), px(22 if self.big else 18)
+            cap = QRectF(c.x() - w / 2, c.y() - h / 2, w, h)
+            grad = QLinearGradient(cap.topLeft(), cap.topRight())
+            for at, col in ((0, "#8E949A"), (0.42, "#D9DDE1"), (0.5, "#FFFFFF"), (0.58, "#C9CED3"), (1, "#6F757B")):
+                grad.setColorAt(at, QColor(col))
+            p.setPen(QPen(QColor("#141517"), 1))
+            p.setBrush(grad)
+            p.drawRoundedRect(cap, px(1.5), px(1.5))
+            p.setPen(QPen(QColor(20, 21, 23), max(1.0, px(1.2))))
+            p.drawLine(QPointF(cap.left() + 1, c.y()), QPointF(cap.right() - 1, c.y()))
+            return
+        r = px(9 if self.big else 7.5)
+        if P.hud:
+            # A squared-off slider block in the HUD themes.
+            body = QRectF(c.x() - r * 0.55, c.y() - r, r * 1.1, 2 * r)
+            p.setPen(QPen(P.panel2 or P.panel, max(1.0, px(1))))
+            p.setBrush(P.muted if muted else P.strong)
+            p.drawRect(body)
+            return
+        # Windows 11: a round thumb with an accent dot that grows on hover.
+        light = P.name == "light"
+        outer = QColor(255, 255, 255) if light else QColor(P.panel).lighter(185)
+        p.setPen(QPen(QColor(0, 0, 0, 40) if light else QColor(0, 0, 0, 90), 1))
+        p.setBrush(outer)
+        p.drawEllipse(c, r, r)
+        dot = QColor(P.muted if muted else P.accent)
+        p.setPen(Qt.NoPen)
+        p.setBrush(dot)
+        inner = r * (0.62 if self.isSliderDown() else 0.7 if hovered else 0.54)
+        p.drawEllipse(c, inner, inner)
 
 
 def icon_button(tooltip: str, size: int) -> QToolButton:
@@ -240,19 +322,62 @@ ARROW_REPEAT_DELAY_MS = 350  # hold an arrow this long and it starts repeating..
 ARROW_REPEAT_MS = 45  # ...this often
 
 
-def step_button(up: bool, size: float = 20) -> QToolButton:
-    """An arrow that turns a volume up or down 1%, repeating while held."""
+def step_button(up: bool, size: float = 16) -> QToolButton:
+    """Minus or plus: turns a volume down or up 1%, repeating while held."""
     btn = icon_button("Turn up 1%" if up else "Turn down 1%", px(size))
     btn.setIcon(icons.step_arrow(px(size), up=up))
-    btn.setFixedSize(px(size + 4), px(size + 4))
+    btn.setFixedSize(px(28), px(28))
     btn.setAutoRepeat(True)
     btn.setAutoRepeatDelay(ARROW_REPEAT_DELAY_MS)
     btn.setAutoRepeatInterval(ARROW_REPEAT_MS)
     return btn
 
 
+class RowIcon(QToolButton):
+    """The icon at the start of a row: the device or app, which also mutes
+    it. A small speaker badge appears on hover to say so, and stays, in red,
+    while it's muted."""
+
+    def __init__(self, size: int):
+        super().__init__()
+        self.setObjectName("RowIcon")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WA_Hover)
+        self.setFixedSize(size, size)
+        self._icon = QIcon()
+        self.muted = False
+
+    def set_base_icon(self, icon: QIcon) -> None:
+        self._icon = icon
+        self.update()
+
+    def set_muted(self, muted: bool) -> None:
+        if muted != self.muted:
+            self.muted = muted
+            self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        size = self.width()
+        art = round(size * 0.86)
+        if self.underMouse():
+            p.setPen(Qt.NoPen)
+            p.setBrush(theme.P.hover)
+            p.drawRoundedRect(QRectF(self.rect()), theme.radius(), theme.radius())
+        if self.muted:
+            p.setOpacity(0.45)
+        off = (size - art) / 2
+        self._icon.paint(p, round(off), round(off), art, art)
+        p.setOpacity(1.0)
+        if self.muted or self.underMouse():
+            d = size * 0.46
+            icons.paint_mute_badge(p, size - d, size - d, d, self.muted)
+
+
 class VolumeRow(QFrame):
-    """One line in a list: icon, name, slider, %, mute and optional extras."""
+    """One line in a list: icon (click to mute), name, slider and %."""
 
     volumeChanged = Signal(str, int)
     muteToggled = Signal(str, bool)
@@ -267,10 +392,9 @@ class VolumeRow(QFrame):
         self._can_default = can_default
         self.setObjectName("Row")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        icon_size = px(28)
 
-        self.icon_label = QLabel()
-        self.icon_label.setFixedSize(icon_size, icon_size)
+        self.mute_btn = RowIcon(px(34))
+        self.mute_btn.clicked.connect(self._on_mute_clicked)
         self.set_icon(icon)
 
         self.title = ElidedLabel()
@@ -279,27 +403,30 @@ class VolumeRow(QFrame):
         self.subtitle.setObjectName("RowSubtitle")
         self.subtitle.hide()
 
-        self.badge = caps_label("Default", "Badge")
+        self.badge = QLabel()
+        self.badge.setObjectName("DefaultTag")
+        self.badge.setTextFormat(Qt.RichText)
+        word = "DEFAULT" if theme.printed() else "Default"
+        self.badge.setText(f'<span style="color:{theme.css(theme.P.accent)}">●</span>&nbsp;{word}')
+        self.badge.setToolTip("Windows uses this device")
         self.badge.hide()
         self.default_btn = QPushButton("Set default")
         self.default_btn.setObjectName("Ghost")
         self.default_btn.setCursor(Qt.PointingHandCursor)
         self.default_btn.setFocusPolicy(Qt.NoFocus)
+        self.default_btn.setFixedHeight(px(24))
         self.default_btn.setToolTip("Make this the Windows default device")
         self.default_btn.clicked.connect(lambda: self.makeDefault.emit(self.key))
         self.default_btn.hide()
 
-        self.mute_btn = icon_button("Mute", px(16))
-        self.mute_btn.clicked.connect(self._on_mute_clicked)
-
         self.slider = VolumeSlider()
         self.slider.in_list = True
         self.slider.valueChanged.connect(self._on_slider)
-        self.percent = QLabel("0")
+        self.meter = self.slider.meter
+        self.percent = tabular(QLabel("0"))
         self.percent.setObjectName("Percent")
-        self.percent.setFixedWidth(px(26))
+        self.percent.setFixedWidth(px(30))
         self.percent.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.meter = LevelMeter(meter_height(2.5))
 
         head = QHBoxLayout()
         head.setSpacing(px(6))
@@ -311,17 +438,10 @@ class VolumeRow(QFrame):
         head.addWidget(self.badge, 0, Qt.AlignVCenter)
         head.addWidget(self.default_btn, 0, Qt.AlignVCenter)
 
-        slider_col = QVBoxLayout()
-        slider_col.setSpacing(px(3))
-        slider_col.setContentsMargins(0, px(3), 0, 0)
-        slider_col.addWidget(self.slider)
-        slider_col.addWidget(self.meter)
-
         controls = QHBoxLayout()
-        controls.setSpacing(px(4))
-        controls.addWidget(self.mute_btn, 0, Qt.AlignTop)
-        controls.addLayout(slider_col, 1)
-        controls.addWidget(self.percent, 0, Qt.AlignTop)
+        controls.setSpacing(px(8))
+        controls.addWidget(self.slider, 1)
+        controls.addWidget(self.percent, 0, Qt.AlignVCenter)
 
         right = QVBoxLayout()
         right.setSpacing(0)
@@ -329,14 +449,13 @@ class VolumeRow(QFrame):
         right.addLayout(controls)
 
         outer = QHBoxLayout(self)
-        outer.setContentsMargins(px(8), px(7), px(8), px(6))
+        outer.setContentsMargins(px(6), px(6), px(8), px(6))
         outer.setSpacing(px(10))
-        outer.addWidget(self.icon_label, 0, Qt.AlignTop)
+        outer.addWidget(self.mute_btn, 0, Qt.AlignVCenter)
         outer.addLayout(right, 1)
 
     def set_icon(self, icon: QIcon) -> None:
-        size = self.icon_label.width()
-        self.icon_label.setPixmap(icon.pixmap(QSize(size, size)))
+        self.mute_btn.set_base_icon(icon)
 
     def set_state(
         self,
@@ -360,13 +479,13 @@ class VolumeRow(QFrame):
     def _show_volume(self, volume: int, muted: bool) -> None:
         self._muted = muted
         if self._shown == (volume, muted):
-            return  # nothing changed: skip redrawing the icon
+            return  # nothing changed
         self._shown = (volume, muted)
         self.percent.setText(str(volume))
         self.slider.set_muted_look(muted)
-        size = px(16)
-        self.mute_btn.setIcon(icons.microphone(size, muted) if self.is_input else icons.speaker_for(volume, muted, size))
-        self.mute_btn.setToolTip("Unmute" if muted else "Mute")
+        self.mute_btn.set_muted(muted)
+        name = self.title.full_text() or "this"
+        self.mute_btn.setToolTip(f"Unmute {name}" if muted else f"Mute {name}")
 
     def _on_slider(self, value: int) -> None:
         self._show_volume(value, self._muted)
@@ -393,29 +512,32 @@ class MasterCard(QWidget):
         eyebrow = caps_label("Master volume", "Eyebrow")
         self.device = ElidedLabel("Default output")
         self.device.setObjectName("MasterDevice")
-        self.percent = QLabel("0")
+        self.percent = tabular(QLabel("0"))
         self.percent.setObjectName("MasterPercent")
-        self.percent.setAlignment(Qt.AlignRight | Qt.AlignBottom)
+        self.percent.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.percent.setMinimumWidth(px(36))
 
         self.collapse_btn = icon_button("Show the master volume only", px(16))
+        self.collapse_btn.setFixedSize(px(28), px(28))
         self.collapse_btn.setCheckable(True)
         self.collapse_btn.setIcon(icons.chevron(px(16), up=True))
         self.collapse_btn.toggled.connect(self._on_collapse)
 
-        self.mute_btn = icon_button("Mute", px(22))
-        self.mute_btn.setFixedSize(px(34), px(34))
+        self.mute_btn = icon_button("Mute", px(20))
+        self.mute_btn.setFixedSize(px(36), px(36))
         self.mute_btn.clicked.connect(self._on_mute_clicked)
 
-        self.slider = VolumeSlider()
+        self.slider = VolumeSlider(big=True)
         self.slider.setObjectName("MasterSlider")
         self.slider.valueChanged.connect(self._on_slider)
-        self.meter = LevelMeter(meter_height(3.5))
-        self.down_btn = step_button(up=False, size=18)
-        self.up_btn = step_button(up=True, size=18)
+        self.meter = self.slider.meter
+        self.down_btn = step_button(up=False)
+        self.up_btn = step_button(up=True)
         self.down_btn.clicked.connect(lambda: self.step(-ARROW_STEP))
         self.up_btn.clicked.connect(lambda: self.step(ARROW_STEP))
 
         self.dials_btn = icon_button("Switch to dials", px(16))
+        self.dials_btn.setFixedSize(px(28), px(28))
         self.dials_btn.setIcon(icons.knob(px(16)))
         self.dials_btn.clicked.connect(self.dialsRequested)
 
@@ -425,35 +547,25 @@ class MasterCard(QWidget):
         top.addWidget(self.dials_btn, 0, Qt.AlignVCenter)
         top.addWidget(self.collapse_btn, 0, Qt.AlignVCenter)
 
-        name_row = QHBoxLayout()
-        name_row.setSpacing(px(8))
-        name_row.addWidget(self.device, 1, Qt.AlignBottom)
-        name_row.addWidget(self.percent, 0, Qt.AlignBottom)
-
-        slider_col = QVBoxLayout()
-        slider_col.setSpacing(px(6))
-        slider_col.setContentsMargins(0, px(6), 0, 0)
-        slider_col.addWidget(self.slider)
-        slider_col.addWidget(self.meter)
-
         controls = QHBoxLayout()
-        controls.setSpacing(px(8))
-        controls.addWidget(self.mute_btn, 0, Qt.AlignTop)
-        controls.addLayout(slider_col, 1)
-        arrows = QHBoxLayout()
-        arrows.setSpacing(px(2))
-        arrows.setContentsMargins(0, px(2), 0, 0)
-        arrows.addWidget(self.down_btn)
-        arrows.addWidget(self.up_btn)
-        controls.addLayout(arrows)
-        controls.setAlignment(arrows, Qt.AlignTop)
+        controls.setSpacing(px(6))
+        controls.addWidget(self.mute_btn, 0, Qt.AlignVCenter)
+        controls.addWidget(self.slider, 1, Qt.AlignVCenter)
+        controls.addSpacing(px(2))
+        controls.addWidget(self.down_btn, 0, Qt.AlignVCenter)
+        controls.addWidget(self.up_btn, 0, Qt.AlignVCenter)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         lay.addLayout(top)
+        name_row = QHBoxLayout()
+        name_row.setSpacing(px(8))
+        name_row.addWidget(self.device, 1, Qt.AlignVCenter)
+        name_row.addWidget(self.percent, 0, Qt.AlignVCenter)
+        lay.addSpacing(px(2))
         lay.addLayout(name_row)
-        lay.addSpacing(px(4))
+        lay.addSpacing(px(6))
         lay.addLayout(controls)
 
     def step(self, amount: int) -> None:
@@ -494,7 +606,7 @@ class MasterCard(QWidget):
         self._shown = (volume, muted)
         self.percent.setText(str(volume))
         self.slider.set_muted_look(muted)
-        self.mute_btn.setIcon(icons.speaker_for(volume, muted, px(22)))
+        self.mute_btn.setIcon(icons.speaker_for(volume, muted, px(20)))
         self.mute_btn.setToolTip("Unmute" if muted else "Mute")
 
     def _on_slider(self, value: int) -> None:
@@ -508,6 +620,63 @@ class MasterCard(QWidget):
     def _on_collapse(self, collapsed: bool) -> None:
         self._update_collapse_icon(collapsed)
         self.collapseToggled.emit(collapsed)
+
+
+class SegmentButton(QPushButton):
+    """One side of the Devices / Apps switch: the name, a quiet count, and an
+    accent bar under the one that's showing. Its text is "Devices 5"."""
+
+    def __init__(self, text: str):
+        super().__init__(text)
+        self.setObjectName("Segment")
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WA_Hover)
+        self.setFixedHeight(px(30))
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        P = theme.P  # noqa: N806
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect())
+        if self.isChecked():
+            fill = QColor(255, 255, 255) if P.name == "light" else QColor(P.strong)
+            fill.setAlphaF(0.9 if P.name == "light" else 0.07)
+            p.setPen(Qt.NoPen)
+            p.setBrush(fill)
+            p.drawRoundedRect(r, theme.radius(), theme.radius())
+            bar_w, bar_h = px(18), max(2.0, px(3))
+            p.setBrush(P.accent)
+            p.drawRoundedRect(QRectF(r.center().x() - bar_w / 2, r.bottom() - bar_h - px(1), bar_w, bar_h),
+                              bar_h / 2, bar_h / 2)
+        name, _, count = self.text().rpartition(" ")
+        if not name:
+            name, count = count, ""
+        if theme.printed():
+            name = name.upper()
+        font = QFont(self.font())
+        font.setPixelSize(px(12.5))
+        font.setWeight(QFont.DemiBold)
+        if theme.printed():
+            font.setFamilies(theme.HUD_FONTS)
+            font.setLetterSpacing(QFont.AbsoluteSpacing, 1.2 * theme.S)
+        small = QFont(font)
+        small.setWeight(QFont.Normal)
+        small.setFeature(QFont.Tag("tnum"), 1)
+        gap = px(6)
+        name_w = QFontMetricsF(font).horizontalAdvance(name)
+        count_w = QFontMetricsF(small).horizontalAdvance(count) if count else 0
+        x = r.center().x() - (name_w + (gap + count_w if count else 0)) / 2
+        active = self.isChecked() or self.underMouse()
+        p.setFont(font)
+        p.setPen(P.strong if active else P.muted)
+        p.drawText(QRectF(x, r.y(), name_w + 2, r.height() - px(1)), Qt.AlignLeft | Qt.AlignVCenter, name)
+        if count:
+            p.setFont(small)
+            p.setPen(P.muted)
+            p.drawText(QRectF(x + name_w + gap, r.y(), count_w + 2, r.height() - px(1)),
+                       Qt.AlignLeft | Qt.AlignVCenter, count)
 
 
 class ListPanel(QWidget):
