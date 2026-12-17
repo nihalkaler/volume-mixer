@@ -910,3 +910,20 @@ def test_apps_only_say_where_they_play_when_it_is_not_the_default(window):
     backend.apps["chrome"].devices = ["Speakers (Realtek(R) Audio)", "Headphones (WH-1000XM5)"]
     w.refresh()
     assert w.apps_panel.rows["chrome"].subtitle.full_text() == "Speakers, Headphones"
+
+
+def test_saving_never_writes_over_an_edit_to_the_settings_file(window, store):
+    """Moving the widget saves its position 0.6 s later. An edit made to the
+    file just before that used to be written over and lost."""
+    w, _ = window
+    text = store.path.read_text().replace('theme = "dark"', 'theme = "tactical"')
+    store.path.write_text(text)  # edited in Notepad; the watcher hasn't fired yet
+    w.move(w.x() + 40, w.y())
+    w._save_position()
+    assert store.config.theme == "tactical" and theme.P.name == "tactical"
+    assert 'theme = "tactical"' in store.path.read_text()
+    assert store.config.x == w.x()
+    # The same for a change made from the menu.
+    store.path.write_text(store.path.read_text().replace("locked = false", "locked = true"))
+    w.set_meters(False)
+    assert store.config.locked is True and store.config.meters is False

@@ -207,7 +207,17 @@ class ConfigStore:
             self.config = Config.from_toml(text)
         except ConfigError as exc:
             return f"{exc}\n\nKeeping the last good settings until it's fixed.\n({self.path})"
+        self._last_written = text  # what's on disk now matches what we hold
         return None
+
+    def edited_elsewhere(self) -> bool:
+        """True if the file was changed by someone else (in Notepad, say)
+        since the widget last read or wrote it."""
+        try:
+            text = self.path.read_text(encoding="utf-8-sig")
+        except OSError:
+            return False
+        return self._last_written is not None and text != self._last_written
 
     def save(self) -> None:
         text = self.config.to_toml()

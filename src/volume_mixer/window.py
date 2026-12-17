@@ -347,6 +347,7 @@ class MixerWindow(QWidget):
         self._save_pos_timer.start()
 
     def _save_position(self) -> None:
+        self._pick_up_edits()
         pos = self.pos()
         if (self.cfg.x, self.cfg.y) != (pos.x(), pos.y()):
             self.cfg.x, self.cfg.y = pos.x(), pos.y()
@@ -651,7 +652,15 @@ class MixerWindow(QWidget):
     # ------------------------------------------------------------------
     # settings (menu actions, and changes made in the settings file)
     # ------------------------------------------------------------------
+    def _pick_up_edits(self) -> None:
+        """Before saving, read any edit made to the settings file that the
+        file watcher hasn't passed on yet, so saving never writes over it."""
+        if self.store.edited_elsewhere():
+            self._reload_timer.stop()
+            self._reload_settings()
+
     def _change(self, **values) -> None:
+        self._pick_up_edits()
         old = Config(**{k: getattr(self.cfg, k) for k in Config.__dataclass_fields__})
         for key, value in values.items():
             setattr(self.cfg, key, value)
