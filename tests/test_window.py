@@ -868,3 +868,18 @@ def test_screen_readers_get_names(window):
     assert name(knob) == "Device volume"
     knob.setValue(37)
     assert knob.accessibleDescription() == "37%"
+
+
+def test_changing_mode_on_screen_keeps_the_widget_full_size(window):
+    """A rebuild while the widget shows used to measure the new contents
+    before they were shown, squashing the widget to a strip for a second."""
+    w, _ = window
+    w.show_widget()
+    QApplication.processEvents()
+    full = w.height()
+    w.set_mode("dials")
+    assert w.height() > 200
+    w.set_mode("default")
+    assert w.height() == full
+    w.set_theme("light")
+    assert w.height() == full

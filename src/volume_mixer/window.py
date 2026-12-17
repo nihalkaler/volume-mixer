@@ -194,6 +194,7 @@ class MixerWindow(QWidget):
             self.dials.expandRequested.connect(lambda: self.set_mode("default"))
             lay.addWidget(self.dials)
             self._root.addWidget(content)
+            content.show()  # now, not on the next pass: _fit measures it straight away
             self._content = content
             self._hide_meters_if_off()
             self.refresh()
@@ -246,6 +247,7 @@ class MixerWindow(QWidget):
         lay.addWidget(self.master)
         lay.addWidget(self.lists)
         self._root.addWidget(content)
+        content.show()  # now, not on the next pass: _fit measures it straight away
         self._content = content
 
         self.master.set_collapsed(self.cfg.compact)
