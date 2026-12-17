@@ -248,7 +248,7 @@ QPushButton#Ghost:hover {{ color: {css(p.strong)}; background: {css(p.tile)}; }}
 
 QFrame#Segmented {{ background: {css(p.hover)}; border-radius: {radius("control") + px(2)}px; }}
 
-QSlider {{ min-height: {px(20)}px; }}
+QSlider {{ min-height: {px(24)}px; }}
 QSlider#MasterSlider {{ min-height: {px(24)}px; }}
 QSlider::groove:horizontal {{ height: {px(4)}px; background: transparent; border: none; }}
 QSlider::sub-page:horizontal, QSlider::add-page:horizontal {{ background: transparent; border: none; }}

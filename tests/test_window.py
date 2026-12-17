@@ -870,6 +870,21 @@ def test_screen_readers_get_names(window):
     assert knob.accessibleDescription() == "37%"
 
 
+def test_click_targets_are_at_least_24_pixels(window):
+    from PySide6.QtWidgets import QAbstractButton, QComboBox, QSlider
+
+    w, _ = window
+    for mode in ("default", "dials"):
+        w.set_mode(mode)
+        w.show_widget()
+        w.refresh()
+        QApplication.processEvents()
+        controls = w.findChildren(QAbstractButton) + w.findChildren(QSlider) + w.findChildren(QComboBox)
+        small = [(c.accessibleName(), c.width(), c.height()) for c in controls
+                 if c.isVisibleTo(w) and min(c.width(), c.height()) < 24]
+        assert small == [], mode
+
+
 def test_changing_mode_on_screen_keeps_the_widget_full_size(window):
     """A rebuild while the widget shows used to measure the new contents
     before they were shown, squashing the widget to a strip for a second."""
