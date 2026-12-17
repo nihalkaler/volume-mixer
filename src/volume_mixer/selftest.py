@@ -22,7 +22,7 @@ import time
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QtMsgType, QTimer, qInstallMessageHandler
+from PySide6.QtCore import QPoint, QTimer, QtMsgType, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
@@ -120,7 +120,8 @@ def run(app: QApplication, log_path: Path, demo: bool) -> int:
 
 
 def _run(app: QApplication, report: Report, demo: bool) -> int:
-    report.info(f"Python {sys.version.split()[0]}, Windows: {desktop.IS_WINDOWS}, frozen: {getattr(sys, 'frozen', False)}")
+    frozen = getattr(sys, "frozen", False)
+    report.info(f"Python {sys.version.split()[0]}, Windows: {desktop.IS_WINDOWS}, frozen: {frozen}")
     report.info(f"system tray available: {QSystemTrayIcon.isSystemTrayAvailable()}")
 
     from .main import make_backend
@@ -222,7 +223,7 @@ def _steps(widget, backend, store, report: Report):
             widget.update_meters()
             report.check(not widget.grab().isNull() and theme.P.name == name, f"{mode} mode in the {name} theme")
             yield 30
-        for size, label in (theme.DIAL_SIZES if mode == "dials" else theme.SIZES):
+        for size, _label in (theme.DIAL_SIZES if mode == "dials" else theme.SIZES):
             widget.set_size(size)
             yield 30
         report.check(store.config.mode == mode, f"{mode} mode with every size")
@@ -267,7 +268,7 @@ def _window_checks(widget, report: Report):
     user32.GetWindow.restype = wintypes.HWND
     user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
     user32.GetShellWindow.restype = wintypes.HWND
-    GWL_EXSTYLE, WS_EX_TOPMOST, WS_EX_TOOLWINDOW, GW_HWNDNEXT = -20, 0x8, 0x80, 2
+    GWL_EXSTYLE, WS_EX_TOPMOST, WS_EX_TOOLWINDOW, GW_HWNDNEXT = -20, 0x8, 0x80, 2  # noqa: N806 (Win32 names)
     hwnd = widget.layer.hwnd
 
     def ex_style() -> int:

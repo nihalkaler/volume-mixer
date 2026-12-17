@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from . import APP_NAME, __version__, desktop, icons, theme
 from .config import ConfigStore
 
+
 def instance_key() -> str:
     """One copy per user. (On Windows the name is shared by everyone signed
     in to the PC, so without the user name a second person couldn't start it.)"""

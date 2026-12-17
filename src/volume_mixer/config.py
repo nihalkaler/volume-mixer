@@ -51,7 +51,7 @@ class Config:
 
     # ------------------------------------------------------------------
     @classmethod
-    def from_toml(cls, text: str) -> "Config":
+    def from_toml(cls, text: str) -> Config:
         try:
             data = tomllib.loads(text)
         except tomllib.TOMLDecodeError as exc:
@@ -59,7 +59,7 @@ class Config:
         return cls.from_dict(data)
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Config":
+    def from_dict(cls, data: dict) -> Config:
         cfg = cls()
         # `view` was the name of `mode` in version 2.0.0; still read it.
         known = ({f.name for f in fields(cls)} - {"extra"}) | {"view"}

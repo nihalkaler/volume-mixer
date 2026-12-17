@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import ctypes
 import os
+from _ctypes import COMError
 from ctypes import wintypes
 
 import comtypes
 import psutil
-from _ctypes import COMError
 from pycaw.api.audiopolicy import IAudioSessionControl2
 from pycaw.api.endpointvolume import IAudioMeterInformation
 from pycaw.api.policyconfig import IPolicyConfig

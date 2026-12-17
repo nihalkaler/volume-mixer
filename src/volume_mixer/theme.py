@@ -64,7 +64,7 @@ class Palette:
     tactical: bool = False  # even cut corners, hatching, corner brackets
     console: bool = False  # mixing desk: brushed metal, screws, fader caps, LED meters
 
-    def with_accent(self, color: QColor) -> "Palette":
+    def with_accent(self, color: QColor) -> Palette:
         from dataclasses import replace
 
         return replace(self, accent=color)
