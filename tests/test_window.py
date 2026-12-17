@@ -772,3 +772,21 @@ def test_self_test_passes_with_the_demo_backend(qapp, tmp_path):
     assert code == 0, text
     assert "PASSED" in text.splitlines()[0]
     assert "ERROR" not in text
+
+
+def test_first_run_tip_points_to_the_menu(window):
+    w, _ = window
+    shown = []
+
+    class FakeTray:
+        def supportsMessages(self):  # noqa: N802
+            return True
+
+        def showMessage(self, title, text, icon, ms):  # noqa: N802
+            shown.append((title, text))
+
+    w.tray = None
+    assert w.show_first_run_tip() is False  # no tray (as here): nothing to show
+    w.tray = FakeTray()
+    assert w.show_first_run_tip() is True
+    assert "Right-click" in shown[0][1] and "this icon" in shown[0][1]

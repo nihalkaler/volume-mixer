@@ -758,6 +758,19 @@ class MixerWindow(QWidget):
         self.show()
         self.layer.apply(self.cfg.layer)
 
+    FIRST_RUN_TIP = (
+        "Right-click the widget, or click this icon, to change its theme, size and "
+        "placement. Drag it anywhere to move it."
+    )
+
+    def show_first_run_tip(self) -> bool:
+        """On the very first launch, say where the menu is: nothing on the
+        widget itself points to the right-click menu or the tray icon."""
+        if self.tray is None or not self.tray.supportsMessages():
+            return False
+        self.tray.showMessage(f"{APP_NAME} is running", self.FIRST_RUN_TIP, self.windowIcon(), 10000)
+        return True
+
     def show_and_raise(self) -> None:
         """Called when the app is launched a second time."""
         self.show_widget()

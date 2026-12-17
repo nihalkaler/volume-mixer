@@ -136,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
 
     server.newConnection.connect(on_new_connection)
     widget.show_widget()
+    if store.first_run:
+        widget.show_first_run_tip()
     return app.exec()
 
 
