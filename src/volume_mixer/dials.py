@@ -81,10 +81,15 @@ class Knob(QWidget):
     def value(self) -> int:
         return self._value
 
+    def _describe(self) -> None:
+        """What a screen reader says after the name: "64%" or "muted"."""
+        self.setAccessibleDescription("muted" if self._muted else f"{self._value}%")
+
     def setValue(self, value: int) -> None:  # noqa: N802 (Qt naming)
         value = int(max(0, min(100, round(value))))
         if value != self._value:
             self._value = value
+            self._describe()
             self.update()
             self.valueChanged.emit(value)
 
@@ -93,11 +98,13 @@ class Knob(QWidget):
         the user is turning the knob."""
         if self._drag is None and value != self._value:
             self._value = int(max(0, min(100, value)))
+            self._describe()
             self.update()
 
     def set_muted(self, muted: bool) -> None:
         if muted != self._muted:
             self._muted = muted
+            self._describe()
             self.update()
 
     def is_dragging(self) -> bool:
@@ -390,6 +397,7 @@ class DialColumn(QWidget):
 
         self.combo = ThemedCombo()
         self.knob = Knob(px(96))
+        self.knob.setAccessibleName(f"{title} volume")
         self.knob.valueChanged.connect(self.volumeChanged)
         self.down_btn = step_button(up=False)
         self.up_btn = step_button(up=True)

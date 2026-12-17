@@ -846,3 +846,25 @@ def test_dials_dropdown_shows_the_short_name(window):
     combo = _dials(w).device_col.combo
     assert combo.display_text["spk"] == "Speakers"
     assert combo.currentText() == "Speakers (Realtek(R) Audio)"  # the list keeps full names
+
+
+def test_screen_readers_get_names(window):
+    from PySide6.QtGui import QAccessible
+    from PySide6.QtWidgets import QAbstractButton
+
+    def name(widget):
+        return QAccessible.queryAccessibleInterface(widget).text(QAccessible.Name)
+
+    w, _ = window
+    nameless = [b for b in w.findChildren(QAbstractButton) if b.isVisibleTo(w) and not name(b)]
+    assert nameless == []
+    row = w.devices_panel.rows["hp"]
+    assert name(row.slider) == "Headphones volume"
+    assert name(row.mute_btn) == "Mute Headphones"
+    assert name(row.default_btn) == "Make Headphones the Windows default"
+    assert name(w.master.slider) == "Master volume, Speakers"
+    dials = _dials(w)
+    knob = dials.device_col.knob
+    assert name(knob) == "Device volume"
+    knob.setValue(37)
+    assert knob.accessibleDescription() == "37%"

@@ -306,8 +306,17 @@ class VolumeSlider(QSlider):
         p.drawEllipse(c, inner, inner)
 
 
+class IconButton(QToolButton):
+    """A button that is just an icon. Its tooltip is also the name a screen
+    reader says, so the two never disagree."""
+
+    def setToolTip(self, text: str) -> None:  # noqa: N802
+        super().setToolTip(text)
+        self.setAccessibleName(text)
+
+
 def icon_button(tooltip: str, size: int) -> QToolButton:
-    btn = QToolButton()
+    btn = IconButton()
     btn.setObjectName("IconButton")
     btn.setToolTip(tooltip)
     btn.setIconSize(QSize(size, size))
@@ -333,7 +342,7 @@ def step_button(up: bool, size: float = 16) -> QToolButton:
     return btn
 
 
-class RowIcon(QToolButton):
+class RowIcon(IconButton):
     """The icon at the start of a row: the device or app, which also mutes
     it. A small speaker badge appears on hover to say so, and stays, in red,
     while it's muted."""
@@ -471,6 +480,8 @@ class VolumeRow(QFrame):
         is_default: bool = False,
     ) -> None:
         self.title.set_full_text(title, f"{title} ({subtitle})" if subtitle and self._can_default else None)
+        self.slider.setAccessibleName(f"{title} volume")
+        self.default_btn.setAccessibleName(f"Make {title} the Windows default")
         if subtitle:
             self.subtitle.set_full_text(subtitle)
             self.subtitle.show()
@@ -591,6 +602,7 @@ class MasterCard(QWidget):
             self.meter.set_level(0)
             return
         self.device.set_full_text(name, full_name or name)
+        self.slider.setAccessibleName(f"Master volume, {name}")
         self.slider.set_value_quietly(volume)
         self._show_volume(self.slider.value(), muted)
 
