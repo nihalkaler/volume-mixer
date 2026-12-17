@@ -132,9 +132,27 @@ jobs:
           name: VolumeMixer-windows
           path: dist/VolumeMixer.exe
 
+      # The exe isn't signed, so the release says its SHA-256: anyone can
+      # check their download is the file the build made.
+      - name: Checksum
+        id: checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist\VolumeMixer.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  VolumeMixer.exe" | Out-File dist\VolumeMixer.exe.sha256 -Encoding ascii -NoNewline
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+          Write-Output "SHA-256: $hash"
+
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          files: dist/VolumeMixer.exe
+          files: |
+            dist/VolumeMixer.exe
+            dist/VolumeMixer.exe.sha256
+          body: |
+            **Download:** `VolumeMixer.exe` below. Windows 10 and 11.
+
+            SHA-256 of `VolumeMixer.exe`: `${{ steps.checksum.outputs.sha256 }}`
+            (check it in PowerShell with `Get-FileHash VolumeMixer.exe`).
           generate_release_notes: true
